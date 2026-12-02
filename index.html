@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sauna 1:1 w VR</title>
+<style>
+/* VOICE: rzeczowe narzędzie przed zakupem, krótko i po polsku
+   IDEA: przymiarka mebla 1:1 w twoim pokoju
+   PICTURE: sam model 3D na całą szerokość, to on jest treścią
+   COLOUR and TYPE: drewno hemlock #d8b07a, ciemny grafit, pomarańcz promiennika; Figtree
+   LAYOUT: tytuł i przyciski nad modelem, instrukcja pod nim */
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;700;800&display=swap');
+:root{color-scheme:light dark;--bg:light-dark(#f4efe7,#16130f);--ink:light-dark(#1f1a14,#f1e9dc);--mute:light-dark(#6b5f50,#b5a894);--acc:#e0611c;--wood:#d8b07a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+header,.band{padding:20px max(5vw,16px)}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 14px}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+button{font:700 16px Figtree,sans-serif;min-height:48px;padding:0 20px;border-radius:10px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#msg{color:var(--acc);font-weight:700;margin:10px 0 0;min-height:1.2em}
+#view{position:relative;height:min(68vh,640px);min-height:340px}
+#view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+ol{padding-left:1.3em;max-width:70ch}li{margin:6px 0}
+.spec{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0 0 8px}
+.spec b{display:block;font-size:22px}
+.note{color:var(--mute);font-size:14px;max-width:70ch}
+</style>
+</head>
+<body>
+<header>
+  <h1>Nordum Basic 1- i 2-os. w skali 1:1</h1>
+  <p class="sub">Postaw saunę w swoim pokoju w goglach Meta Quest, wejdź do środka i sprawdź, ile jest miejsca.</p>
+  <div class="btns">
+    <button class="main" id="ar" disabled>Postaw w pokoju (AR)</button>
+    <button id="vr" disabled>Tryb VR</button>
+    <button id="sit">Podgląd: usiądź w środku</button>
+    <button id="out">Podgląd: z zewnątrz</button>
+    <button id="door">Otwórz drzwi</button>
+    <button class="main" id="model">Pokaż 2-osobowa</button>
+  </div>
+  <p id="msg"></p>
+</header>
+<div id="view"></div>
+<section class="band">
+  <div class="spec">
+    <div>Model<b id="sName"></b></div>
+    <div>Na zewnątrz<b id="sOut"></b></div>
+    <div>Wnętrze<b id="sIn"></b></div>
+    <div>Ławka (szacunek)<b>wys. 45, gł. 40 cm</b></div>
+  </div>
+  <p class="note">Promienniki: <span id="sHeat"></span>.</p>
+  <ol>
+    <li>W goglach otwórz ten link w przeglądarce Meta Quest Browser i stań na wolnym kawałku podłogi.</li>
+    <li>Naciśnij „Postaw w pokoju (AR)”. Sauna pojawi się 1,4 m przed tobą, drzwiami do ciebie.</li>
+    <li><b>Drzwi:</b> wyceluj promieniem w szybę drzwi i naciśnij spust – otwierają się i zamykają.</li>
+    <li><b>Zmiana modelu:</b> wyceluj w tabliczkę z wymiarami na podłodze ok. 75 cm przed drzwiami i naciśnij spust. Sauna przełączy się 1-os. ↔ 2-os. w tym samym miejscu.</li>
+    <li><b>Spust</b> (albo szczypnięcie palcami) w podłogę: przestawia saunę w punkt na podłodze, w który celujesz. <b>Grip</b>: obrót o 45°.</li>
+    <li>Wejdź fizycznie do środka. Żeby sprawdzić siedzenie, postaw w miejscu ławki krzesło lub taboret o wysokości ok. 45 cm.</li>
+  </ol>
+  <p class="note">Wymiary zewnętrzne i grubość ścian (4,5 cm) pochodzą ze strony sklepu. Sklep nie podaje układu drzwi, ławki ani promienników, więc ich położenie i rozmiar są szacunkowe (typowe dla takich saun). Pomarańczowe rurki to promienniki kwarcowe, ciemny panel na podłodze to promiennik karbonowy.</p>
+</section>
+
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+{
+const msg=document.getElementById('msg');
+// wymiary w metrach, ze strony sklepu homegarden.com.pl
+const H=1.90,T=0.045;
+const MODELS=[
+  {name:'1-osobowa',W:0.90,D:0.90,q:'5 kwarcowych (5 × 300 W) + 1 karbonowy 120 W',price:'3 999 zł'},
+  {name:'2-osobowa',W:1.20,D:1.05,q:'6 kwarcowych (6 × 300 W) + 1 karbonowy 180 W',price:'4 499 zł'}];
+const cm=v=>Math.round(v*100);
+console.assert(cm(MODELS[0].W-2*T)===81&&cm(MODELS[1].W-2*T)===111&&cm(MODELS[1].D-2*T)===96&&cm(H-2*T)===181,'wymiary wnętrza');
+let mi=0,W,D,IW,door,body;
+
+const view=document.getElementById('view');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.xr.enabled=true;
+view.appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+const bg=new THREE.Color(0xe9e2d6);scene.background=bg;
+const camera=new THREE.PerspectiveCamera(60,1,0.02,50);
+const controls=new OrbitControls(camera,renderer.domElement);
+function outside(){camera.position.set(1.7,1.6,2.3);controls.target.set(0,0.95,0);controls.update();}
+function sit(){camera.position.set(0,1.2,-D/2+0.23);controls.target.set(0,1.1,0.4);controls.update();}
+outside();
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a7a66,1.5));
+const sun=new THREE.DirectionalLight(0xffffff,1.1);sun.position.set(2,4,3);scene.add(sun);
+const floor=new THREE.Mesh(new THREE.CircleGeometry(4,48),new THREE.MeshStandardMaterial({color:0xcfc6b8}));
+floor.rotation.x=-Math.PI/2;scene.add(floor);
+const grid=new THREE.GridHelper(8,16,0x9a8f80,0xb9b0a3);grid.position.y=0.001;scene.add(grid);
+
+const sauna=new THREE.Group();scene.add(sauna);
+const woods=[0xd8b07a,0xcfa56c,0xdcb886,0xc99f68].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:0.8}));
+const dark=new THREE.MeshStandardMaterial({color:0x2a2622,roughness:0.6});
+const glass=new THREE.MeshStandardMaterial({color:0xcfe6ef,transparent:true,opacity:0.2,roughness:0.05,depthWrite:false});
+const glow=new THREE.MeshStandardMaterial({color:0xff7a2a,emissive:0xff5a10,emissiveIntensity:1.6});
+let k=0;
+function box(w,h,d,x,y,z,m,p=body){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m||woods[k++%4]);b.position.set(x,y,z);p.add(b);return b;}
+function boards(n,len,fn){for(let i=0;i<n;i++)fn(-len/2+len*(i+0.5)/n,len/n-0.003);}
+function heater(w,h,x,y,z,ry){const g=new THREE.Group();g.add(new THREE.Mesh(new THREE.BoxGeometry(w,h,0.05),dark));
+  const horiz=w>h,t=new THREE.Mesh(new THREE.CylinderGeometry(0.009,0.009,(horiz?w:h)-0.06,10),glow);
+  if(horiz)t.rotation.z=Math.PI/2;t.position.z=0.03;g.add(t);g.position.set(x,y,z);g.rotation.y=ry;body.add(g);}
+let doorOpen=false,plate;
+const toggleDoor=()=>{doorOpen=!doorOpen;document.getElementById('door').textContent=doorOpen?'Zamknij drzwi':'Otwórz drzwi';};
+
+function build(){
+  const M=MODELS[mi];W=M.W;D=M.D;IW=W-2*T;
+  if(body){sauna.remove(body);body.traverse(o=>{o.geometry?.dispose();if(o.material?.map)o.material.map.dispose();});}
+  body=new THREE.Group();sauna.add(body);
+  const nb=Math.round(W/0.1),nd=Math.round(D/0.1);
+  // podłoga, dach, tył, boki (deski pionowe dają wyczucie skali)
+  box(W,T,D,0,T/2,0);box(W,T,D,0,H-T/2,0);
+  boards(nb,W,(x,w)=>box(w,H-2*T,T,x,H/2,-D/2+T/2));
+  for(const s of[-1,1])boards(nd,D-T,(z,w)=>box(T,H-2*T,w,s*(W/2-T/2),H/2,z+T/2));
+  // front: szklane drzwi między dwoma słupkami (szerokość drzwi szacunkowa)
+  const FZ=D/2-T/2,DW=0.56,ST=(IW-DW)/2,DH=1.72;
+  for(const s of[-1,1])box(ST,H-2*T,T,s*(DW/2+ST/2),H/2,FZ);
+  box(DW,H-T-DH,T,0,(DH+H-T)/2,FZ);
+  // skrzydło drzwi na zawiasie po lewej (patrząc z zewnątrz), otwiera się na zewnątrz
+  door=new THREE.Group();door.position.set(-DW/2,0,FZ);body.add(door);
+  box(DW-0.04,DH-T-0.04,0.008,DW/2,(T+DH)/2,0,glass,door);
+  for(const s of[-1,1])box(0.02,DH-T,0.03,DW/2+s*(DW/2-0.01),(T+DH)/2,0,dark,door);
+  box(DW,0.02,0.03,DW/2,T+0.01,0,dark,door);box(DW,0.02,0.03,DW/2,DH-0.01,0,dark,door);
+  for(const s of[-1,1])box(0.025,0.25,0.025,DW-0.07,1.0,s*0.04,woods[0],door);
+  // ławka przy tylnej ścianie
+  const BH=0.45,BD=0.40,BZ0=-D/2+T,BF=BZ0+BD;
+  for(let i=0;i<4;i++)box(IW,0.025,BD/4-0.008,0,BH-0.0125,BZ0+BD*(i+0.5)/4);
+  box(IW,BH-0.03,0.02,0,(BH-0.03)/2+T/2,BF-0.01);
+  // promienniki kwarcowe: 2 tył, 2 boki, na nogi 1 (1-os.) lub 2 (2-os.)
+  const hw=Math.min(0.9,IW-0.2);
+  heater(hw,0.12,0,0.80,BZ0+0.025,0);heater(hw,0.12,0,1.20,BZ0+0.025,0);
+  heater(0.12,0.6,-(W/2-T-0.025),0.95,BZ0+0.33,Math.PI/2);heater(0.12,0.6,W/2-T-0.025,0.95,BZ0+0.33,-Math.PI/2);
+  if(mi)for(const s of[-1,1])heater(0.45,0.1,s*0.27,0.24,BF+0.025,0);else heater(0.6,0.1,0,0.24,BF+0.025,0);
+  // promiennik karbonowy w podłodze
+  box(Math.min(0.9,IW-0.2),0.01,0.3,0,T+0.005,BF+0.2,carbon);
+  // panel sterowania, głośniki, lampka
+  box(0.012,0.14,0.09,W/2-T-0.006,1.3,D/2-0.23,panel);
+  for(const s of[-1,1]){const sp=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.01,24),dark);sp.position.set(s*IW/4,H-T-0.005,-0.1);body.add(sp);}
+  const lamp=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.01,20),lampM);lamp.position.set(0,H-T-0.005,0.15);body.add(lamp);
+  const inner=new THREE.PointLight(0xffc890,0.6,2);inner.position.set(0,H-0.3,0.1);body.add(inner);
+  // tabliczka na podłodze przed drzwiami – w goglach spust na niej przełącza model
+  const c=document.createElement('canvas');c.width=800;c.height=256;const g=c.getContext('2d');
+  g.fillStyle='rgba(255,250,242,.92)';g.fillRect(0,0,800,256);g.fillStyle='#1f1a14';g.textAlign='center';
+  g.font='bold 50px Figtree,sans-serif';g.fillText(`${M.name}: ${cm(W)} × ${cm(D)} × 190 cm`,400,70);
+  g.font='40px Figtree,sans-serif';g.fillText(`wnętrze ${cm(IW)} × ${cm(D-2*T)} cm`,400,130);
+  g.fillStyle='#e0611c';g.font='bold 40px Figtree,sans-serif';g.fillText(`spust tutaj → pokaż ${MODELS[1-mi].name}`,400,210);
+  plate=new THREE.Mesh(new THREE.PlaneGeometry(0.8,0.256),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}));
+  plate.rotation.x=-Math.PI/2;plate.position.set(0,0.004,D/2+0.75);body.add(plate);
+  door.rotation.y=doorOpen?-1.75:0;
+  // strona: przycisk i liczby
+  document.getElementById('model').textContent='Pokaż '+MODELS[1-mi].name;
+  document.getElementById('sOut').textContent=`${cm(W)} × ${cm(D)} × 190 cm`;
+  document.getElementById('sIn').textContent=`${cm(IW)} × ${cm(D-2*T)} × 181 cm`;
+  document.getElementById('sName').textContent=`${M.name} · ${M.price}`;
+  document.getElementById('sHeat').textContent=M.q;
+}
+const carbon=new THREE.MeshStandardMaterial({color:0x3a2a22,emissive:0x5a1a05,emissiveIntensity:0.6});
+const panel=new THREE.MeshStandardMaterial({color:0x101418,emissive:0x1a4a7a,emissiveIntensity:0.8});
+const lampM=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xfff2d0,emissiveIntensity:1});
+const switchModel=()=>{mi=1-mi;build();};
+build();
+
+// XR: kontrolery – spust przestawia, grip obraca
+const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3(),m4=new THREE.Matrix4(),head=new THREE.Vector3();
+function place(e){const c=e.target;m4.identity().extractRotation(c.matrixWorld);
+  ray.ray.origin.setFromMatrixPosition(c.matrixWorld);ray.ray.direction.set(0,0,-1).applyMatrix4(m4);
+  if(ray.intersectObject(door,true).length){toggleDoor();return;}
+  if(ray.intersectObject(plate).length){switchModel();return;}
+  if(!ray.ray.intersectPlane(plane,hit))return;
+  renderer.xr.getCamera().getWorldPosition(head);
+  sauna.position.set(hit.x,0,hit.z);sauna.rotation.y=Math.atan2(head.x-hit.x,head.z-hit.z);}
+for(const i of[0,1]){const c=renderer.xr.getController(i);
+  c.addEventListener('select',place);c.addEventListener('squeeze',()=>sauna.rotation.y+=Math.PI/4);
+  c.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-4)]),new THREE.LineBasicMaterial({color:0xffffff})));
+  scene.add(c);}
+
+function setPreview(on){scene.background=on?bg:null;floor.visible=grid.visible=on;}
+async function start(mode){
+  try{const s=await navigator.xr.requestSession(mode,{requiredFeatures:['local-floor'],optionalFeatures:['hand-tracking']});
+    renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s);
+    setPreview(mode!=='immersive-ar');grid.visible=true;
+    sauna.position.set(0,0,-1.4);sauna.rotation.y=0;msg.textContent='';
+    s.addEventListener('end',()=>{setPreview(true);sauna.position.set(0,0,0);sauna.rotation.y=0;});
+  }catch(err){msg.textContent='Nie udało się uruchomić gogli: '+err.message+' Otwórz stronę na pełnym ekranie (osobna karta) w Meta Quest Browser.';}}
+
+const modes=[['ar','immersive-ar'],['vr','immersive-vr']];
+for(const[id,mode]of modes)document.getElementById(id).addEventListener('click',()=>start(mode));
+document.getElementById('sit').addEventListener('click',sit);
+document.getElementById('out').addEventListener('click',outside);
+document.getElementById('door').addEventListener('click',toggleDoor);
+document.getElementById('model').addEventListener('click',switchModel);
+if(!navigator.xr)msg.textContent='Ta przeglądarka nie obsługuje WebXR. Otwórz link w Meta Quest Browser; tutaj możesz obejrzeć model myszką lub palcem.';
+else for(const[id,mode]of modes)navigator.xr.isSessionSupported(mode)
+  .then(ok=>{document.getElementById(id).disabled=!ok;})
+  .catch(e=>{msg.textContent='WebXR zablokowany w tym oknie ('+e.message+'). Otwórz stronę w osobnej karcie.';});
+
+const ro=new ResizeObserver(()=>{if(renderer.xr.isPresenting)return;const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();});
+ro.observe(view);
+renderer.setAnimationLoop(()=>{door.rotation.y+=((doorOpen?-1.75:0)-door.rotation.y)*0.12;if(!renderer.xr.isPresenting)controls.update();renderer.render(scene,camera);});
+}
+</script>
+</body>
+</html>
